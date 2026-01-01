@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agent Workflow Visualizer - Live</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-primary: #0a0e14;
+            --bg-secondary: #141920;
+            --bg-tertiary: #1a1f29;
+            --accent-purple: #b794f6;
+            --accent-cyan: #7dd3fc;
+            --accent-green: #86efac;
+            --accent-amber: #fcd34d;
+            --accent-rose: #fda4af;
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            --border-subtle: #334155;
+            --shadow-glow: rgba(183, 148, 246, 0.3);
+        }
+
+        body {
+            font-family: 'Newsreader', serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            overflow-x: hidden;
+            line-height: 1.6;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background:
+                radial-gradient(circle at 20% 50%, rgba(183, 148, 246, 0.08) 0%, transparent 50%),
+                radial-gradient(circle at 80% 80%, rgba(125, 211, 252, 0.06) 0%, transparent 50%),
+                radial-gradient(circle at 40% 20%, rgba(134, 239, 172, 0.04) 0%, transparent 50%);
+            pointer-events: none;
+            animation: gradientShift 20s ease infinite;
+            z-index: 0;
+        }
+
+        @keyframes gradientShift {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        #root {
+            position: relative;
+            z-index: 1;
+        }
+
+        .app-container {
+            min-height: 100vh;
+            padding: 2rem;
+            max-width: 1800px;
+            margin: 0 auto;
+        }
+
+        .header {
+            margin-bottom: 3rem;
+            position: relative;
+        }
+
+        .header h1 {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 2.5rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--accent-purple) 0%, var(--accent-cyan) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 0.5rem;
+            letter-spacing: -0.02em;
+        }
+
+        .header p {
+            color: var(--text-secondary);
+            font-size: 1.1rem;
+            font-style: italic;
+        }
+
+        .connection-status {
+            position: absolute;
+            top: 0;
+            right: 0;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.875rem;
+            padding: 0.5rem 1rem;
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            border: 1px solid var(--border-subtle);
+        }
+
+        .status-indicator {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent-green);
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        .status-indicator.disconnected {
+            background: var(--accent-rose);
+            animation: none;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(0.9); }
+        }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 400px;
+            gap: 2rem;
+            align-items: start;
+        }
+
+        @media (max-width: 1200px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .thought-stream {
+            background: var(--bg-secondary);
+            border-radius: 16px;
+            padding: 2rem;
+            border: 1px solid var(--border-subtle);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .thought-stream::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, var(--accent-purple), transparent);
+            opacity: 0.5;
+        }
+
+        .panel-title {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.875rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--text-muted);
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .panel-title::before {
+            content: '';
+            width: 8px;
+            height: 8px;
+            background: var(--accent-cyan);
+            border-radius: 50%;
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        .thoughts-container {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            max-height: 70vh;
+            overflow-y: auto;
+            padding-right: 0.5rem;
+        }
+
+        .thoughts-container::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .thoughts-container::-webkit-scrollbar-track {
+            background: var(--bg-tertiary);
+            border-radius: 3px;
+        }
+
+        .thoughts-container::-webkit-scrollbar-thumb {
+            background: var(--border-subtle);
+            border-radius: 3px;
+        }
+
+        .thought-card {
+            background: var(--bg-tertiary);
+            border-radius: 12px;
+            padding: 1.25rem;
+            border-left: 3px solid var(--accent-purple);
+            animation: slideIn 0.4s ease-out;
+            position: relative;
+            transition: all 0.3s ease;
+        }
+
+        .thought-card.expandable {
+            cursor: pointer;
+        }
+
+        .thought-card.expandable:hover {
+            transform: translateX(4px);
+            box-shadow: -4px 0 12px rgba(183, 148, 246, 0.2);
+        }
+
+        .expand-indicator {
+            margin-left: auto;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            transition: transform 0.3s ease;
+        }
+
+        .thought-details {
+            margin-top: 1rem;
+            padding-top: 1rem;
+            border-top: 1px solid var(--border-subtle);
+            animation: expandIn 0.3s ease-out;
+        }
+
+        @keyframes expandIn {
+            from {
+                opacity: 0;
+                max-height: 0;
+            }
+            to {
+                opacity: 1;
+                max-height: 1000px;
+            }
+        }
+
+        .detail-row {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 0.5rem;
+            font-size: 0.875rem;
+        }
+
+        .detail-block {
+            margin-bottom: 1rem;
+        }
+
+        .detail-label {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--accent-cyan);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+        }
+
+        .detail-value {
+            color: var(--text-secondary);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.875rem;
+        }
+
+        .detail-text-block {
+            background: var(--bg-primary);
+            padding: 1rem;
+            border-radius: 8px;
+            border: 1px solid var(--border-subtle);
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            line-height: 1.6;
+            color: var(--text-primary);
+            font-family: 'Newsreader', serif;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .detail-json {
+            background: var(--bg-primary);
+            padding: 1rem;
+            border-radius: 8px;
+            border: 1px solid var(--border-subtle);
+            overflow-x: auto;
+            font-size: 0.8rem;
+            color: var(--accent-green);
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .thought-header {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin-bottom: 0.75rem;
+        }
+
+        .thought-icon {
+            font-size: 1.5rem;
+            line-height: 1;
+        }
+
+        .thought-type {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-secondary);
+            font-weight: 600;
+        }
+
+        .thought-timestamp {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            margin-left: auto;
+        }
+
+        .thought-content {
+            color: var(--text-primary);
+            line-height: 1.6;
+            font-size: 0.95rem;
+        }
+
+        .thought-node {
+            margin-top: 0.75rem;
+            padding-top: 0.75rem;
+            border-top: 1px solid var(--border-subtle);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+
+        .execution-tree {
+            background: var(--bg-secondary);
+            border-radius: 16px;
+            padding: 2rem;
+            border: 1px solid var(--border-subtle);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+            position: sticky;
+            top: 2rem;
+        }
+
+        .tree-node {
+            margin-left: 1.5rem;
+            position: relative;
+            padding: 1rem;
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            margin-bottom: 0.75rem;
+            transition: all 0.3s ease;
+        }
+
+        .tree-node::before {
+            content: '';
+            position: absolute;
+            left: -1.5rem;
+            top: 50%;
+            width: 1rem;
+            height: 2px;
+            background: var(--border-subtle);
+        }
+
+        .tree-node.running {
+            border: 1px solid var(--accent-cyan);
+            box-shadow: 0 0 20px rgba(125, 211, 252, 0.2);
+        }
+
+        .tree-node.completed {
+            opacity: 0.7;
+            border-left: 3px solid var(--accent-green);
+        }
+
+        .tree-node.failed {
+            border-left: 3px solid var(--accent-rose);
+        }
+
+        .node-name {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 0.25rem;
+        }
+
+        .node-status {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .node-thoughts-count {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            margin-left: 0.5rem;
+            padding: 0.125rem 0.5rem;
+            background: var(--bg-primary);
+            border-radius: 12px;
+            font-size: 0.7rem;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+
+        .stat-card {
+            background: var(--bg-tertiary);
+            padding: 1.25rem;
+            border-radius: 12px;
+            border: 1px solid var(--border-subtle);
+            text-align: center;
+            transition: all 0.3s ease;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-2px);
+            border-color: var(--accent-purple);
+        }
+
+        .stat-value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 2rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--accent-purple), var(--accent-cyan));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 0.25rem;
+        }
+
+        .stat-label {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .controls {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 2rem;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .input-group {
+            flex: 1;
+            min-width: 300px;
+        }
+
+        .input-label {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+            margin-bottom: 0.5rem;
+            display: block;
+        }
+
+        .text-input {
+            width: 100%;
+            padding: 0.75rem 1rem;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-subtle);
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-family: 'Newsreader', serif;
+            font-size: 0.95rem;
+            transition: all 0.3s ease;
+        }
+
+        .text-input:focus {
+            outline: none;
+            border-color: var(--accent-purple);
+            box-shadow: 0 0 0 3px rgba(183, 148, 246, 0.1);
+        }
+
+        .btn {
+            font-family: 'JetBrains Mono', monospace;
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.875rem;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent-purple), var(--accent-cyan));
+            color: white;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(183, 148, 246, 0.4);
+        }
+
+        .btn-secondary {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            border: 1px solid var(--border-subtle);
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            border-color: var(--accent-purple);
+            background: var(--bg-secondary);
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 3rem;
+            color: var(--text-muted);
+        }
+
+        .empty-state-icon {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            opacity: 0.5;
+        }
+
+        .thought-card[data-type="reasoning"] { border-left-color: var(--accent-purple); }
+        .thought-card[data-type="planning"] { border-left-color: var(--accent-cyan); }
+        .thought-card[data-type="tool_use"] { border-left-color: var(--accent-amber); }
+        .thought-card[data-type="observation"] { border-left-color: var(--accent-green); }
+        .thought-card[data-type="decision"] { border-left-color: #f472b6; }
+        .thought-card[data-type="reflection"] { border-left-color: #a78bfa; }
+        .thought-card[data-type="error"] { border-left-color: var(--accent-rose); }
+        .thought-card[data-type="success"] { border-left-color: var(--accent-green); }
+
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.75rem 1rem;
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            border: 1px solid var(--border-subtle);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .checkbox-group:hover {
+            border-color: var(--accent-purple);
+        }
+
+        .checkbox-group input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+        }
+
+        .checkbox-label {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+            cursor: pointer;
+        }
+
+        /* Final Result Panel */
+        .final-result {
+            background: linear-gradient(135deg, var(--bg-secondary), var(--bg-tertiary));
+            border-radius: 16px;
+            padding: 2rem;
+            margin-bottom: 2rem;
+            border: 2px solid var(--accent-purple);
+            box-shadow: 0 8px 32px rgba(183, 148, 246, 0.3);
+            animation: slideDown 0.5s ease-out;
+        }
+
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .result-header {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin-bottom: 1.5rem;
+            padding-bottom: 1rem;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .result-icon {
+            font-size: 1.5rem;
+        }
+
+        .result-title {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.25rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--accent-purple), var(--accent-cyan));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .btn-close {
+            margin-left: auto;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-subtle);
+            color: var(--text-muted);
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s ease;
+        }
+
+        .btn-close:hover {
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            border-color: var(--accent-purple);
+        }
+
+        .result-content {
+            font-size: 1.1rem;
+            line-height: 1.8;
+        }
+
+        .success-message {
+            color: var(--text-primary);
+            background: var(--bg-primary);
+            padding: 1.5rem;
+            border-radius: 12px;
+            border-left: 4px solid var(--accent-green);
+            font-family: 'Newsreader', serif;
+        }
+
+        .error-message {
+            color: var(--accent-rose);
+            background: var(--bg-primary);
+            padding: 1.5rem;
+            border-radius: 12px;
+            border-left: 4px solid var(--accent-rose);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.95rem;
+        }
+
+        .result-timestamp {
+            margin-top: 1rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            text-align: right;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        const thoughtIcons = {
+            reasoning: '🤔',
+            planning: '📋',
+            tool_use: '🔧',
+            observation: '👁️',
+            decision: '⚡',
+            reflection: '💡',
+            error: '❌',
+            success: '✅'
+        };
+
+        const ThoughtCard = ({ thought }) => {
+            const [isExpanded, setIsExpanded] = useState(false);
+
+            const formatTime = (dateStr) => {
+                const date = new Date(dateStr);
+                return date.toLocaleTimeString('en-US', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                    fractionalSecondDigits: 3
+                });
+            };
+
+            const hasExpandableContent = thought.metadata && Object.keys(thought.metadata).length > 0;
+
+            return (
+                <div
+                    className={`thought-card ${hasExpandableContent ? 'expandable' : ''}`}
+                    data-type={thought.type}
+                    onClick={() => hasExpandableContent && setIsExpanded(!isExpanded)}
+                    style={{ cursor: hasExpandableContent ? 'pointer' : 'default' }}
+                >
+                    <div className="thought-header">
+                        <span className="thought-icon">{thoughtIcons[thought.type]}</span>
+                        <span className="thought-type">{thought.type}</span>
+                        <span className="thought-timestamp">{formatTime(thought.timestamp)}</span>
+                        {hasExpandableContent && (
+                            <span className="expand-indicator">
+                                {isExpanded ? '▼' : '▶'}
+                            </span>
+                        )}
+                    </div>
+                    <div className="thought-content">{thought.content}</div>
+
+                    {isExpanded && thought.metadata && (
+                        <div className="thought-details">
+                            {Object.entries(thought.metadata).map(([key, value]) => {
+                                // Special handling for different metadata types
+                                if (key === 'response_content' || key === 'plan' || key === 'analysis') {
+                                    return (
+                                        <div key={key} className="detail-block">
+                                            <div className="detail-label">{key.replace(/_/g, ' ')}:</div>
+                                            <div className="detail-value detail-text-block">
+                                                {typeof value === 'string' ? value : JSON.stringify(value, null, 2)}
+                                            </div>
+                                        </div>
+                                    );
+                                } else if (typeof value === 'object' && value !== null) {
+                                    return (
+                                        <div key={key} className="detail-block">
+                                            <div className="detail-label">{key.replace(/_/g, ' ')}:</div>
+                                            <pre className="detail-value detail-json">
+                                                {JSON.stringify(value, null, 2)}
+                                            </pre>
+                                        </div>
+                                    );
+                                } else {
+                                    return (
+                                        <div key={key} className="detail-row">
+                                            <span className="detail-label">{key.replace(/_/g, ' ')}:</span>
+                                            <span className="detail-value">{String(value)}</span>
+                                        </div>
+                                    );
+                                }
+                            })}
+                        </div>
+                    )}
+
+                    {thought.node_name && (
+                        <div className="thought-node">
+                            📍 {thought.node_name}
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const TreeNode = ({ node }) => {
+            const thoughtCount = node.thoughts ? node.thoughts.length : 0;
+
+            return (
+                <div className={`tree-node ${node.status}`}>
+                    <div className="node-name">
+                        {node.name}
+                        {thoughtCount > 0 && (
+                            <span className="node-thoughts-count">
+                                💭 {thoughtCount}
+                            </span>
+                        )}
+                    </div>
+                    <div className="node-status">
+                        {node.status === 'running' && '⏳ Running'}
+                        {node.status === 'completed' && '✅ Completed'}
+                        {node.status === 'failed' && '❌ Failed'}
+                    </div>
+                    {node.children && node.children.map((child, idx) => (
+                        <TreeNode key={child.id || idx} node={child} />
+                    ))}
+                </div>
+            );
+        };
+
+        const AgentWorkflowVisualizer = () => {
+            const [thoughts, setThoughts] = useState([]);
+            const [executionTree, setExecutionTree] = useState(null);
+            const [isConnected, setIsConnected] = useState(false);
+            const [isRunning, setIsRunning] = useState(false);
+            const [query, setQuery] = useState("Analyze the market trends for Q4 2024 and provide strategic insights");
+            const [llmProvider, setLlmProvider] = useState("mock");
+            const [finalResult, setFinalResult] = useState(null);
+
+            const wsRef = useRef(null);
+            const thoughtsEndRef = useRef(null);
+
+            const scrollToBottom = () => {
+                thoughtsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+            };
+
+            useEffect(() => {
+                scrollToBottom();
+            }, [thoughts]);
+
+            useEffect(() => {
+                connectWebSocket();
+                return () => {
+                    if (wsRef.current) {
+                        wsRef.current.close();
+                    }
+                };
+            }, []);
+
+            const connectWebSocket = () => {
+                const ws = new WebSocket('ws://localhost:9001/ws');
+
+                ws.onopen = () => {
+                    console.log('WebSocket connected');
+                    setIsConnected(true);
+                };
+
+                ws.onmessage = (event) => {
+                    const message = JSON.parse(event.data);
+                    console.log('📨 Received WebSocket message:', message.type, message);
+
+                    if (message.type === 'thought') {
+                        console.log('💭 Adding thought:', message.data.content);
+                        setThoughts(prev => [...prev, message.data]);
+                        setIsRunning(true);
+                    }
+                    else if (message.type === 'tree_update') {
+                        console.log('🌳 Updating tree');
+                        setExecutionTree(message.data);
+                    }
+                    else if (message.type === 'execution_complete') {
+                        console.log('✅ Execution complete');
+                        setIsRunning(false);
+                        setFinalResult(message.data);
+                        console.log('Execution complete:', message.data);
+                    }
+                    else if (message.type === 'error') {
+                        console.log('❌ Error received');
+                        setIsRunning(false);
+                        setFinalResult({ error: message.data.error });
+                        console.error('Error:', message.data);
+                    }
+                };
+
+                ws.onclose = () => {
+                    console.log('WebSocket disconnected');
+                    setIsConnected(false);
+                    // Reconnect after 3 seconds
+                    setTimeout(connectWebSocket, 3000);
+                };
+
+                ws.onerror = (error) => {
+                    console.error('WebSocket error:', error);
+                };
+
+                wsRef.current = ws;
+            };
+
+            const startExecution = () => {
+                if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+                    // Clear previous execution
+                    setThoughts([]);
+                    setExecutionTree(null);
+
+                    // Send start command
+                    wsRef.current.send(JSON.stringify({
+                        type: 'start_execution',
+                        query: query,
+                        llm_provider: llmProvider
+                    }));
+                }
+            };
+
+            const clearExecution = () => {
+                setThoughts([]);
+                setExecutionTree(null);
+                setFinalResult(null);
+            };
+
+            const nodeCount = executionTree?.children?.length || 0;
+            const completedCount = executionTree?.children?.filter(n => n.status === 'completed').length || 0;
+
+            return (
+                <div className="app-container">
+                    <header className="header">
+                        <div className="connection-status">
+                            <span className={`status-indicator ${isConnected ? '' : 'disconnected'}`}></span>
+                            <span>{isConnected ? 'Connected' : 'Disconnected'}</span>
+                        </div>
+                        <h1>Agent Workflow Visualizer</h1>
+                        <p>Real-time execution monitoring with internal thought streaming via WebSocket</p>
+                    </header>
+
+                    <div className="stats-grid">
+                        <div className="stat-card">
+                            <div className="stat-value">{thoughts.length}</div>
+                            <div className="stat-label">Total Thoughts</div>
+                        </div>
+                        <div className="stat-card">
+                            <div className="stat-value">{nodeCount}</div>
+                            <div className="stat-label">Nodes Executed</div>
+                        </div>
+                        <div className="stat-card">
+                            <div className="stat-value">{completedCount}</div>
+                            <div className="stat-label">Completed</div>
+                        </div>
+                        <div className="stat-card">
+                            <div className="stat-value">
+                                {isRunning ? '⏳' : executionTree?.status === 'completed' ? '✅' : '⏸️'}
+                            </div>
+                            <div className="stat-label">Status</div>
+                        </div>
+                    </div>
+
+                    <div className="controls">
+                        <div className="input-group">
+                            <label className="input-label">Query</label>
+                            <input
+                                type="text"
+                                className="text-input"
+                                value={query}
+                                onChange={(e) => setQuery(e.target.value)}
+                                placeholder="Enter your query..."
+                                disabled={isRunning}
+                            />
+                        </div>
+                        <div className="input-group" style={{ minWidth: '200px', flex: 'initial' }}>
+                            <label className="input-label">LLM Provider</label>
+                            <select
+                                className="text-input"
+                                value={llmProvider}
+                                onChange={(e) => setLlmProvider(e.target.value)}
+                                disabled={isRunning}
+                                style={{ cursor: 'pointer' }}
+                            >
+                                <option value="mock">🎭 Mock (Fast, Free)</option>
+                                <option value="openai">🤖 OpenAI GPT-4</option>
+                                <option value="anthropic">🧠 Anthropic Claude</option>
+                            </select>
+                        </div>
+                        <button
+                            className="btn btn-primary"
+                            onClick={startExecution}
+                            disabled={isRunning || !isConnected}
+                        >
+                            {isRunning ? '⏳ Running...' : '▶️ Start Execution'}
+                        </button>
+                        <button
+                            className="btn btn-secondary"
+                            onClick={clearExecution}
+                            disabled={isRunning}
+                        >
+                            🔄 Clear
+                        </button>
+                    </div>
+
+                    {finalResult && (
+                        <div className="final-result">
+                            <div className="result-header">
+                                {finalResult.error ? (
+                                    <>
+                                        <span className="result-icon">❌</span>
+                                        <span className="result-title">Execution Error</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <span className="result-icon">✨</span>
+                                        <span className="result-title">Final Result</span>
+                                    </>
+                                )}
+                                <button
+                                    className="btn-close"
+                                    onClick={() => setFinalResult(null)}
+                                >
+                                    ✕
+                                </button>
+                            </div>
+                            <div className="result-content">
+                                {finalResult.error ? (
+                                    <div className="error-message">{finalResult.error}</div>
+                                ) : (
+                                    <div className="success-message">{finalResult.result}</div>
+                                )}
+                                {finalResult.timestamp && (
+                                    <div className="result-timestamp">
+                                        Completed at {new Date(finalResult.timestamp).toLocaleTimeString()}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="main-grid">
+                        <div className="thought-stream">
+                            <div className="panel-title">💭 Thought Stream</div>
+                            <div className="thoughts-container">
+                                {thoughts.length === 0 ? (
+                                    <div className="empty-state">
+                                        <div className="empty-state-icon">💤</div>
+                                        <p>Waiting for execution to start...</p>
+                                        <p style={{ fontSize: '0.875rem', marginTop: '0.5rem' }}>
+                                            {!isConnected
+                                                ? 'Connecting to server...'
+                                                : 'Click "Start Execution" to begin'}
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <>
+                                        {thoughts.map(thought => (
+                                            <ThoughtCard key={thought.id} thought={thought} />
+                                        ))}
+                                        <div ref={thoughtsEndRef} />
+                                    </>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="execution-tree">
+                            <div className="panel-title">🌳 Execution Tree</div>
+                            {!executionTree || executionTree.children?.length === 0 ? (
+                                <div className="empty-state">
+                                    <div className="empty-state-icon">🌱</div>
+                                    <p>No nodes yet</p>
+                                </div>
+                            ) : (
+                                <TreeNode node={executionTree} />
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        ReactDOM.render(<AgentWorkflowVisualizer />, document.getElementById('root'));
+    </script>
+</body>
+</html>

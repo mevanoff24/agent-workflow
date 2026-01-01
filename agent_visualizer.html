@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agent Workflow Visualizer</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-primary: #0a0e14;
+            --bg-secondary: #141920;
+            --bg-tertiary: #1a1f29;
+            --accent-purple: #b794f6;
+            --accent-cyan: #7dd3fc;
+            --accent-green: #86efac;
+            --accent-amber: #fcd34d;
+            --accent-rose: #fda4af;
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            --border-subtle: #334155;
+            --shadow-glow: rgba(183, 148, 246, 0.3);
+        }
+
+        body {
+            font-family: 'Newsreader', serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            overflow-x: hidden;
+            line-height: 1.6;
+        }
+
+        /* Animated gradient background */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: 
+                radial-gradient(circle at 20% 50%, rgba(183, 148, 246, 0.08) 0%, transparent 50%),
+                radial-gradient(circle at 80% 80%, rgba(125, 211, 252, 0.06) 0%, transparent 50%),
+                radial-gradient(circle at 40% 20%, rgba(134, 239, 172, 0.04) 0%, transparent 50%);
+            pointer-events: none;
+            animation: gradientShift 20s ease infinite;
+            z-index: 0;
+        }
+
+        @keyframes gradientShift {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        #root {
+            position: relative;
+            z-index: 1;
+        }
+
+        .app-container {
+            min-height: 100vh;
+            padding: 2rem;
+            max-width: 1800px;
+            margin: 0 auto;
+        }
+
+        .header {
+            margin-bottom: 3rem;
+            position: relative;
+        }
+
+        .header h1 {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 2.5rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--accent-purple) 0%, var(--accent-cyan) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 0.5rem;
+            letter-spacing: -0.02em;
+        }
+
+        .header p {
+            color: var(--text-secondary);
+            font-size: 1.1rem;
+            font-style: italic;
+        }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 400px;
+            gap: 2rem;
+            align-items: start;
+        }
+
+        @media (max-width: 1200px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Thought Stream Panel */
+        .thought-stream {
+            background: var(--bg-secondary);
+            border-radius: 16px;
+            padding: 2rem;
+            border: 1px solid var(--border-subtle);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .thought-stream::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, var(--accent-purple), transparent);
+            opacity: 0.5;
+        }
+
+        .panel-title {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.875rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--text-muted);
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .panel-title::before {
+            content: '';
+            width: 8px;
+            height: 8px;
+            background: var(--accent-cyan);
+            border-radius: 50%;
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(0.9); }
+        }
+
+        .thoughts-container {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            max-height: 70vh;
+            overflow-y: auto;
+            padding-right: 0.5rem;
+        }
+
+        .thoughts-container::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .thoughts-container::-webkit-scrollbar-track {
+            background: var(--bg-tertiary);
+            border-radius: 3px;
+        }
+
+        .thoughts-container::-webkit-scrollbar-thumb {
+            background: var(--border-subtle);
+            border-radius: 3px;
+        }
+
+        .thoughts-container::-webkit-scrollbar-thumb:hover {
+            background: var(--text-muted);
+        }
+
+        .thought-card {
+            background: var(--bg-tertiary);
+            border-radius: 12px;
+            padding: 1.25rem;
+            border-left: 3px solid var(--accent-purple);
+            animation: slideIn 0.4s ease-out;
+            position: relative;
+            transition: all 0.3s ease;
+        }
+
+        .thought-card:hover {
+            transform: translateX(4px);
+            box-shadow: -4px 0 12px rgba(183, 148, 246, 0.2);
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .thought-header {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin-bottom: 0.75rem;
+        }
+
+        .thought-icon {
+            font-size: 1.5rem;
+            line-height: 1;
+        }
+
+        .thought-type {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-secondary);
+            font-weight: 600;
+        }
+
+        .thought-timestamp {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            margin-left: auto;
+        }
+
+        .thought-content {
+            color: var(--text-primary);
+            line-height: 1.6;
+            font-size: 0.95rem;
+        }
+
+        .thought-node {
+            margin-top: 0.75rem;
+            padding-top: 0.75rem;
+            border-top: 1px solid var(--border-subtle);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+
+        /* Execution Tree */
+        .execution-tree {
+            background: var(--bg-secondary);
+            border-radius: 16px;
+            padding: 2rem;
+            border: 1px solid var(--border-subtle);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+            position: sticky;
+            top: 2rem;
+        }
+
+        .tree-node {
+            margin-left: 1.5rem;
+            position: relative;
+            padding: 1rem;
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            margin-bottom: 0.75rem;
+            transition: all 0.3s ease;
+        }
+
+        .tree-node::before {
+            content: '';
+            position: absolute;
+            left: -1.5rem;
+            top: 50%;
+            width: 1rem;
+            height: 2px;
+            background: var(--border-subtle);
+        }
+
+        .tree-node.active {
+            border: 1px solid var(--accent-cyan);
+            box-shadow: 0 0 20px rgba(125, 211, 252, 0.2);
+        }
+
+        .tree-node.completed {
+            opacity: 0.7;
+            border-left: 3px solid var(--accent-green);
+        }
+
+        .tree-node.failed {
+            border-left: 3px solid var(--accent-rose);
+        }
+
+        .node-name {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 0.25rem;
+        }
+
+        .node-status {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .node-thoughts-count {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            margin-left: 0.5rem;
+            padding: 0.125rem 0.5rem;
+            background: var(--bg-primary);
+            border-radius: 12px;
+            font-size: 0.7rem;
+        }
+
+        /* Stats Panel */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+
+        .stat-card {
+            background: var(--bg-tertiary);
+            padding: 1.25rem;
+            border-radius: 12px;
+            border: 1px solid var(--border-subtle);
+            text-align: center;
+            transition: all 0.3s ease;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-2px);
+            border-color: var(--accent-purple);
+        }
+
+        .stat-value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 2rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--accent-purple), var(--accent-cyan));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 0.25rem;
+        }
+
+        .stat-label {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        /* Control Panel */
+        .controls {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 2rem;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            font-family: 'JetBrains Mono', monospace;
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.875rem;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent-purple), var(--accent-cyan));
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(183, 148, 246, 0.4);
+        }
+
+        .btn-secondary {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            border: 1px solid var(--border-subtle);
+        }
+
+        .btn-secondary:hover {
+            border-color: var(--accent-purple);
+            background: var(--bg-secondary);
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 3rem;
+            color: var(--text-muted);
+        }
+
+        .empty-state-icon {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            opacity: 0.5;
+        }
+
+        /* Type-specific colors */
+        .thought-card[data-type="reasoning"] { border-left-color: var(--accent-purple); }
+        .thought-card[data-type="planning"] { border-left-color: var(--accent-cyan); }
+        .thought-card[data-type="tool_use"] { border-left-color: var(--accent-amber); }
+        .thought-card[data-type="observation"] { border-left-color: var(--accent-green); }
+        .thought-card[data-type="decision"] { border-left-color: #f472b6; }
+        .thought-card[data-type="reflection"] { border-left-color: #a78bfa; }
+        .thought-card[data-type="error"] { border-left-color: var(--accent-rose); }
+        .thought-card[data-type="success"] { border-left-color: var(--accent-green); }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // Mock data generator
+        const thoughtIcons = {
+            reasoning: '🤔',
+            planning: '📋',
+            tool_use: '🔧',
+            observation: '👁️',
+            decision: '⚡',
+            reflection: '💡',
+            error: '❌',
+            success: '✅'
+        };
+
+        const generateMockThought = (index, nodeId, nodeName) => {
+            const types = ['reasoning', 'planning', 'tool_use', 'observation', 'decision', 'reflection'];
+            const type = types[Math.floor(Math.random() * types.length)];
+            
+            const contents = {
+                reasoning: [
+                    "Analyzing the user's query to understand intent and context...",
+                    "Breaking down the problem into manageable components...",
+                    "Considering multiple approaches to solve this problem..."
+                ],
+                planning: [
+                    "Creating a step-by-step execution plan...",
+                    "Identifying required resources and dependencies...",
+                    "Mapping out the optimal workflow sequence..."
+                ],
+                tool_use: [
+                    "Calling the database query API with parameters...",
+                    "Fetching external data from the knowledge base...",
+                    "Processing data through the analysis pipeline..."
+                ],
+                observation: [
+                    "Retrieved 247 records from the database successfully",
+                    "Analysis shows strong correlation in the dataset",
+                    "Detected potential edge case that needs handling"
+                ],
+                decision: [
+                    "Choosing path A based on confidence score of 0.92",
+                    "Deciding to parallelize these operations for efficiency",
+                    "Opting for the conservative approach given uncertainty"
+                ],
+                reflection: [
+                    "The current approach is working well, continuing...",
+                    "Noticed an optimization opportunity in the pipeline",
+                    "Results align with expectations, proceeding to next step"
+                ]
+            };
+            
+            return {
+                id: `thought-${index}`,
+                type,
+                content: contents[type][Math.floor(Math.random() * contents[type].length)],
+                timestamp: new Date(),
+                nodeId,
+                nodeName
+            };
+        };
+
+        const ThoughtCard = ({ thought }) => {
+            const formatTime = (date) => {
+                return date.toLocaleTimeString('en-US', { 
+                    hour: '2-digit', 
+                    minute: '2-digit', 
+                    second: '2-digit',
+                    fractionalSecondDigits: 3
+                });
+            };
+
+            return (
+                <div className="thought-card" data-type={thought.type}>
+                    <div className="thought-header">
+                        <span className="thought-icon">{thoughtIcons[thought.type]}</span>
+                        <span className="thought-type">{thought.type}</span>
+                        <span className="thought-timestamp">{formatTime(thought.timestamp)}</span>
+                    </div>
+                    <div className="thought-content">{thought.content}</div>
+                    {thought.nodeName && (
+                        <div className="thought-node">
+                            📍 {thought.nodeName}
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const TreeNode = ({ node, isActive }) => {
+            return (
+                <div className={`tree-node ${node.status} ${isActive ? 'active' : ''}`}>
+                    <div className="node-name">
+                        {node.name}
+                        {node.thoughtCount > 0 && (
+                            <span className="node-thoughts-count">
+                                💭 {node.thoughtCount}
+                            </span>
+                        )}
+                    </div>
+                    <div className="node-status">
+                        {node.status === 'running' && '⏳ Running'}
+                        {node.status === 'completed' && '✅ Completed'}
+                        {node.status === 'failed' && '❌ Failed'}
+                    </div>
+                    {node.children && node.children.map((child, idx) => (
+                        <TreeNode key={idx} node={child} isActive={false} />
+                    ))}
+                </div>
+            );
+        };
+
+        const AgentWorkflowVisualizer = () => {
+            const [thoughts, setThoughts] = useState([]);
+            const [isRunning, setIsRunning] = useState(false);
+            const [executionTree, setExecutionTree] = useState({
+                name: 'ExecutionRoot',
+                status: 'running',
+                thoughtCount: 0,
+                children: []
+            });
+            const thoughtsEndRef = useRef(null);
+
+            const scrollToBottom = () => {
+                thoughtsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+            };
+
+            useEffect(() => {
+                scrollToBottom();
+            }, [thoughts]);
+
+            const simulateExecution = async () => {
+                setIsRunning(true);
+                setThoughts([]);
+                
+                const nodes = [
+                    { name: 'AnalyzerNode', duration: 3000, thoughtCount: 6 },
+                    { name: 'PlannerNode', duration: 2500, thoughtCount: 5 },
+                    { name: 'ExecutorNode', duration: 2000, thoughtCount: 4 }
+                ];
+
+                let tree = {
+                    name: 'ExecutionRoot',
+                    status: 'running',
+                    thoughtCount: 0,
+                    children: []
+                };
+
+                for (const [nodeIndex, node] of nodes.entries()) {
+                    // Add node to tree
+                    const newNode = {
+                        name: node.name,
+                        status: 'running',
+                        thoughtCount: 0,
+                        children: []
+                    };
+                    tree.children.push(newNode);
+                    setExecutionTree({...tree});
+
+                    // Generate thoughts for this node
+                    for (let i = 0; i < node.thoughtCount; i++) {
+                        await new Promise(resolve => setTimeout(resolve, node.duration / node.thoughtCount));
+                        const thought = generateMockThought(
+                            thoughts.length + i,
+                            `node-${nodeIndex}`,
+                            node.name
+                        );
+                        setThoughts(prev => [...prev, thought]);
+                        
+                        // Update thought count in tree
+                        tree.children[nodeIndex].thoughtCount++;
+                        setExecutionTree({...tree});
+                    }
+
+                    // Mark node as completed
+                    tree.children[nodeIndex].status = 'completed';
+                    setExecutionTree({...tree});
+                }
+
+                // Final success thought
+                const successThought = {
+                    id: `thought-final`,
+                    type: 'success',
+                    content: 'Workflow execution completed successfully! All objectives achieved.',
+                    timestamp: new Date(),
+                    nodeId: 'root',
+                    nodeName: 'ExecutionRoot'
+                };
+                setThoughts(prev => [...prev, successThought]);
+                
+                tree.status = 'completed';
+                setExecutionTree(tree);
+                setIsRunning(false);
+            };
+
+            const clearExecution = () => {
+                setThoughts([]);
+                setExecutionTree({
+                    name: 'ExecutionRoot',
+                    status: 'running',
+                    thoughtCount: 0,
+                    children: []
+                });
+            };
+
+            const thoughtsByType = thoughts.reduce((acc, thought) => {
+                acc[thought.type] = (acc[thought.type] || 0) + 1;
+                return acc;
+            }, {});
+
+            return (
+                <div className="app-container">
+                    <header className="header">
+                        <h1>Agent Workflow Visualizer</h1>
+                        <p>Real-time execution monitoring with internal thought streaming</p>
+                    </header>
+
+                    <div className="stats-grid">
+                        <div className="stat-card">
+                            <div className="stat-value">{thoughts.length}</div>
+                            <div className="stat-label">Total Thoughts</div>
+                        </div>
+                        <div className="stat-card">
+                            <div className="stat-value">{executionTree.children.length}</div>
+                            <div className="stat-label">Nodes Executed</div>
+                        </div>
+                        <div className="stat-card">
+                            <div className="stat-value">
+                                {executionTree.children.filter(n => n.status === 'completed').length}
+                            </div>
+                            <div className="stat-label">Completed</div>
+                        </div>
+                        <div className="stat-card">
+                            <div className="stat-value">
+                                {isRunning ? '⏳' : executionTree.status === 'completed' ? '✅' : '⏸️'}
+                            </div>
+                            <div className="stat-label">Status</div>
+                        </div>
+                    </div>
+
+                    <div className="controls">
+                        <button 
+                            className="btn btn-primary" 
+                            onClick={simulateExecution}
+                            disabled={isRunning}
+                        >
+                            {isRunning ? '⏳ Running...' : '▶️ Start Execution'}
+                        </button>
+                        <button 
+                            className="btn btn-secondary" 
+                            onClick={clearExecution}
+                            disabled={isRunning}
+                        >
+                            🔄 Clear
+                        </button>
+                    </div>
+
+                    <div className="main-grid">
+                        <div className="thought-stream">
+                            <div className="panel-title">💭 Thought Stream</div>
+                            <div className="thoughts-container">
+                                {thoughts.length === 0 ? (
+                                    <div className="empty-state">
+                                        <div className="empty-state-icon">💤</div>
+                                        <p>Waiting for execution to start...</p>
+                                        <p style={{ fontSize: '0.875rem', marginTop: '0.5rem' }}>
+                                            Click "Start Execution" to begin
+                                        </p>
+                                    </div>
+                                ) : (
+                                    thoughts.map(thought => (
+                                        <ThoughtCard key={thought.id} thought={thought} />
+                                    ))
+                                )}
+                                <div ref={thoughtsEndRef} />
+                            </div>
+                        </div>
+
+                        <div className="execution-tree">
+                            <div className="panel-title">🌳 Execution Tree</div>
+                            {executionTree.children.length === 0 ? (
+                                <div className="empty-state">
+                                    <div className="empty-state-icon">🌱</div>
+                                    <p>No nodes yet</p>
+                                </div>
+                            ) : (
+                                <TreeNode node={executionTree} isActive={true} />
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        ReactDOM.render(<AgentWorkflowVisualizer />, document.getElementById('root'));
+    </script>
+</body>
+</html>
